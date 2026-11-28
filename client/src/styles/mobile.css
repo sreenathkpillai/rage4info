@@ -212,15 +212,16 @@
   }
 
   .back-button {
-    position: static;
     display: inline-flex;
-    margin-bottom: 12px;
-    padding: 8px 12px;
-    border-radius: 6px;
-    background-color: rgba(255, 255, 255, 0.1);
-    color: inherit;
-    min-height: 44px;
     align-items: center;
+    justify-content: center;
+    /* Keep the button clearly visible on mobile. The old ghost background
+       (rgba(255,255,255,0.1)) + color:inherit made it an all-but-invisible
+       square with no obvious arrow. */
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .theme-toggle {

@@ -240,6 +240,15 @@ a:hover {
   margin-top: 4px;
 }
 
+/* Render the back ("go home") arrow at a clear, deliberate size with a bold
+   stroke so it reads unmistakably as a navigation control — matching the tab
+   scroll arrows. Without this it renders as a faint, easily-missed glyph. */
+.back-button svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.5;
+}
+
 .nav-link {
   display: flex;
   align-items: center;
