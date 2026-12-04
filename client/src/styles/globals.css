@@ -429,12 +429,20 @@ a:hover {
   transition: all var(--transition-fast);
 }
 
-/* Force the chevron to render at a clear size and in the button's color,
-   independent of the icon library's defaults. */
+/* Force the chevron to a clear size and an explicit white stroke. Two
+   compounding defects lived here and kept the arrow invisible on teal:
+   (1) the <svg> is a flex item inside the display:flex button; with the
+       default flex-shrink:1 Chrome collapsed it to 0 width, so the earlier
+       `width: 22px` never actually took effect (height did, width did not).
+       flex-shrink:0 holds it at 22px.
+   (2) `stroke: currentColor` resolved to black here rather than the button's
+       white, so even once sized the chevron was a dark glyph. Set the stroke
+       to #fff explicitly instead of relying on the currentColor chain. */
 .scroll-arrow svg {
+  flex-shrink: 0;
   width: 22px;
   height: 22px;
-  stroke: currentColor;
+  stroke: #ffffff;
   stroke-width: 2.5;
   display: block;
 }
