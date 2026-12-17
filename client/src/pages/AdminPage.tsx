@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Settings, Search, FileText, Folder, FolderOpen,
@@ -124,6 +124,34 @@ export default function AdminPage() {
   );
 
   useUnsavedChanges(hasChanges || landingHasChanges);
+
+  // --- Fix: "edit, then refresh and it snaps back" --------------------------
+  // Edits live in local state and only reach the server after the 2s autosave
+  // debounce. If the admin refreshes the page (or switches to the public R4I
+  // tab to look at a change) inside that window, the server still has the old
+  // content and the edit appears to vanish. So flush any pending edit the
+  // instant focus leaves a field, and again whenever this tab is hidden/closed
+  // or the admin page unmounts (e.g. navigating away from /admin). manualSave
+  // no-ops when there is nothing unsaved, so these are cheap.
+  const flushPendingSave = useCallback(() => {
+    void manualSave();
+    void landingManualSave();
+  }, [manualSave, landingManualSave]);
+
+  const flushRef = useRef(flushPendingSave);
+  useEffect(() => { flushRef.current = flushPendingSave; }, [flushPendingSave]);
+
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushRef.current(); };
+    const onPageHide = () => flushRef.current();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      flushRef.current(); // flush on unmount (SPA navigation away from /admin)
+    };
+  }, []);
 
 
   // Handle item selection
@@ -583,7 +611,7 @@ export default function AdminPage() {
                 </h2>
                 <SaveStatus status={landingSaveStatus || 'saved'} />
               </div>
-              <div className="editor-body">
+              <div className="editor-body" onBlur={flushPendingSave}>
                 <LandingPublishControl
                   draft={landingPageData}
                   published={content?.landingPage}
@@ -610,7 +638,7 @@ export default function AdminPage() {
                 <SaveStatus status={saveStatus || 'saved'} />
               </div>
 
-              <div className="editor-body">
+              <div className="editor-body" onBlur={flushPendingSave}>
                 {selectedItem.type === 'tab' && (
                   <TabEditor
                     tab={editingData}
@@ -632,6 +660,7 @@ export default function AdminPage() {
                     item={editingData}
                     onChange={setEditingData}
                     onDelete={handleDelete}
+                    onFlush={flushPendingSave}
                   />
                 )}
               </div>
@@ -1040,7 +1069,7 @@ function SectionEditor({ section, onChange, onDelete }: { section: Section; onCh
 }
 
 // Content Item Editor Component
-function ContentItemEditor({ item, onChange, onDelete }: { item: ContentItem; onChange: (item: ContentItem) => void; onDelete: () => void }) {
+function ContentItemEditor({ item, onChange, onDelete, onFlush }: { item: ContentItem; onChange: (item: ContentItem) => void; onDelete: () => void; onFlush?: () => void }) {
   return (
     <div className="editor-form">
       <div className="form-group">
@@ -1060,6 +1089,7 @@ function ContentItemEditor({ item, onChange, onDelete }: { item: ContentItem; on
           apiKey={import.meta.env.VITE_TINYMCE_API_KEY}
           value={item.content}
           onEditorChange={(content) => onChange({ ...item, content: content || '' })}
+          onBlur={() => onFlush?.()}
           init={{
             height: 300,
             menubar: false,
