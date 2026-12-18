@@ -23,6 +23,67 @@ type SelectedItem = {
   sectionId?: string;
 };
 
+// --- Remember the admin's place across a refresh ---------------------------
+// We persist only identity (which page, which tab/section/item, which tabs are
+// expanded) - never the editable data, which is re-read fresh from content.
+type SelectedRef = {
+  type: 'tab' | 'section' | 'item';
+  tabId?: string;
+  sectionId?: string;
+  id: string;
+};
+
+type AdminUIState = {
+  selectedPage: string;
+  ref: SelectedRef | null;
+  expandedTabs: string[];
+};
+
+const ADMIN_UI_KEY = 'care-hub-admin-ui';
+
+function readAdminUI(): AdminUIState | null {
+  try {
+    const raw = localStorage.getItem(ADMIN_UI_KEY);
+    return raw ? (JSON.parse(raw) as AdminUIState) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAdminUI(state: AdminUIState): void {
+  try {
+    localStorage.setItem(ADMIN_UI_KEY, JSON.stringify(state));
+  } catch {
+    // storage unavailable - just don't persist
+  }
+}
+
+function toRef(sel: SelectedItem | null): SelectedRef | null {
+  if (!sel) return null;
+  return { type: sel.type, tabId: sel.tabId, sectionId: sel.sectionId, id: (sel.data as any).id };
+}
+
+// Resolve a saved ref back to a live SelectedItem using current content.
+// Returns null if the referenced thing no longer exists (e.g. it was deleted).
+function resolveRef(content: any, pageId: string, ref: SelectedRef | null): SelectedItem | null {
+  if (!ref || !content || pageId === 'landing') return null;
+  const page = content.pages?.[pageId];
+  if (!page) return null;
+  if (ref.type === 'tab') {
+    const tab = page.tabs.find((t: Tab) => t.id === ref.id);
+    return tab ? { type: 'tab', data: tab } : null;
+  }
+  if (ref.type === 'section') {
+    const tab = page.tabs.find((t: Tab) => t.id === ref.tabId);
+    const section = tab?.sections.find((s: Section) => s.id === ref.id);
+    return section ? { type: 'section', data: section, tabId: ref.tabId } : null;
+  }
+  const tab = page.tabs.find((t: Tab) => t.id === ref.tabId);
+  const section = tab?.sections.find((s: Section) => s.id === ref.sectionId);
+  const item = section?.items.find((i: ContentItem) => i.id === ref.id);
+  return item ? { type: 'item', data: item, tabId: ref.tabId, sectionId: ref.sectionId } : null;
+}
+
 export default function AdminPage() {
   const navigate = useNavigate();
   const {
@@ -152,6 +213,39 @@ export default function AdminPage() {
       flushRef.current(); // flush on unmount (SPA navigation away from /admin)
     };
   }, []);
+
+  // --- Remember the admin's place across a refresh -------------------------
+  // Restore the saved page / selected item / expanded tabs once content is
+  // available (we need content to resolve the saved item ref and to confirm
+  // it still exists). Runs once.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || !content) return;
+    restoredRef.current = true;
+
+    const saved = readAdminUI();
+    if (!saved) return;
+
+    if (saved.selectedPage) setSelectedPage(saved.selectedPage);
+    if (Array.isArray(saved.expandedTabs)) setExpandedTabs(new Set(saved.expandedTabs));
+
+    const sel = resolveRef(content, saved.selectedPage, saved.ref);
+    if (sel) {
+      setSelectedItem(sel);
+      setEditingData({ ...sel.data });
+    }
+  }, [content]);
+
+  // Persist the admin's place whenever it changes (but not before we've
+  // restored, so we never overwrite the saved state with initial defaults).
+  useEffect(() => {
+    if (!restoredRef.current) return;
+    writeAdminUI({
+      selectedPage,
+      ref: toRef(selectedItem),
+      expandedTabs: Array.from(expandedTabs),
+    });
+  }, [selectedPage, selectedItem, expandedTabs]);
 
 
   // Handle item selection

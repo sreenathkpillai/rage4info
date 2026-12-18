@@ -20,9 +20,11 @@ export default function CareRecipientPage() {
 
   const isMobile = useIsMobile();
 
+  // Re-run once content is available so the saved tab is restored (and the
+  // page/tab stay in sync on a hard refresh or direct link).
   useEffect(() => {
     setCurrentPage('carerecipient');
-  }, [setCurrentPage]);
+  }, [setCurrentPage, content]);
 
   if (loading) return <LoadingSpinner />;
   if (error) return <div className="error-message">Error: {error}</div>;

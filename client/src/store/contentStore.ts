@@ -3,6 +3,41 @@ import type { ContentSchema, Page, Tab, Section, ContentItem, LandingPageConfig 
 import { mergeLandingPage } from '../utils/landingIcons';
 import { api } from '../utils/api';
 
+// Remember which tab the visitor was on, per page, across a refresh.
+// (Card open/close state is remembered separately by uiStore.)
+const ACTIVE_TAB_KEY = 'care-hub-active-tab';
+
+function readActiveTab(pageId: string): string | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TAB_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw);
+    return typeof map?.[pageId] === 'string' ? map[pageId] : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeActiveTab(pageId: string, tabId: string): void {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TAB_KEY);
+    const map = raw ? JSON.parse(raw) : {};
+    map[pageId] = tabId;
+    localStorage.setItem(ACTIVE_TAB_KEY, JSON.stringify(map));
+  } catch {
+    // storage unavailable (private mode etc.) - just don't persist
+  }
+}
+
+// Pick the tab to show for a page: the saved one if it still exists,
+// otherwise the first tab.
+function resolveTabForPage(page: { tabs: { id: string }[] }, pageId: string): string | null {
+  if (page.tabs.length === 0) return null;
+  const saved = readActiveTab(pageId);
+  if (saved && page.tabs.some(t => t.id === saved)) return saved;
+  return page.tabs[0].id;
+}
+
 interface ContentState {
   // Data
   content: ContentSchema | null;
@@ -127,11 +162,11 @@ export const useContentStore = create<ContentState>((set, get) => {
         const response = await api.get('/content');
         const content = response.data.data;
 
-        // Set first tab as current if not set
+        // Restore the saved tab (or fall back to the first) if none is set
         const currentPageId = get().currentPageId;
         const page = content.pages[currentPageId];
         if (page && page.tabs.length > 0 && !get().currentTabId) {
-          set({ currentTabId: page.tabs[0].id });
+          set({ currentTabId: resolveTabForPage(page, currentPageId) });
         }
 
         set({ content, loading: false });
@@ -147,7 +182,7 @@ export const useContentStore = create<ContentState>((set, get) => {
           const currentPageId = get().currentPageId;
           const page = transformedContent.pages[currentPageId];
           if (page && page.tabs.length > 0 && !get().currentTabId) {
-            set({ currentTabId: page.tabs[0].id });
+            set({ currentTabId: resolveTabForPage(page, currentPageId) });
           }
 
           set({ content: transformedContent, loading: false });
@@ -169,12 +204,14 @@ export const useContentStore = create<ContentState>((set, get) => {
       const content = get().content;
       if (content && content.pages[pageId]) {
         const page = content.pages[pageId];
-        const firstTabId = page.tabs.length > 0 ? page.tabs[0].id : null;
-        set({ currentPageId: pageId, currentTabId: firstTabId });
+        // Restore the tab the visitor last had on this page (if it still
+        // exists), otherwise the first tab.
+        set({ currentPageId: pageId, currentTabId: resolveTabForPage(page, pageId) });
       }
     },
 
     setCurrentTab: (tabId: string) => {
+      writeActiveTab(get().currentPageId, tabId);
       set({ currentTabId: tabId });
     },
 
