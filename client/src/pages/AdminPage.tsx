@@ -1118,6 +1118,17 @@ function ContentItemEditor({ item, onChange, onDelete, onFlush }: { item: Conten
         />
       </div>
 
+      <div className="form-checkbox">
+        <input
+          type="checkbox"
+          id="item-visible"
+          checked={item.visible ?? true}
+          onChange={(e) => onChange({ ...item, visible: e.target.checked })}
+        />
+        <label htmlFor="item-visible" className="form-label">Published</label>
+      </div>
+      <PublishedHint noun="item" />
+
       <div className="form-group">
         <label className="form-label">Sources (URLs only, one per line)</label>
         <textarea
@@ -1129,17 +1140,6 @@ function ContentItemEditor({ item, onChange, onDelete, onFlush }: { item: Conten
         />
         <small className="form-help">Enter URLs only. They will automatically become clickable links.</small>
       </div>
-
-      <div className="form-checkbox">
-        <input
-          type="checkbox"
-          id="item-visible"
-          checked={item.visible ?? true}
-          onChange={(e) => onChange({ ...item, visible: e.target.checked })}
-        />
-        <label htmlFor="item-visible" className="form-label">Published</label>
-      </div>
-      <PublishedHint noun="item" />
 
       <p className="form-hint"><em>Drag items using the grip handle on the left to reorder.</em></p>
 
